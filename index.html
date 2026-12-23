@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lamplight</title>
+<meta name="claude:search" content="A pixel-art winter village that lives through one night, from dusk to morning. Snow piles up on roofs, villagers light lamps, build a snowman, bake bread and sleep, and a diary records what happened. The viewer watches, clicks windows to switch lights, knocks snow off roofs and changes the weather. An ambient simulation, like a digital snow globe.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%230c2a31'/><rect x='2' y='2' width='4' height='4' fill='%23ffd98a'/><path d='M4 2v4M2 4h4' stroke='%230c2a31' stroke-width='.6'/></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;1,400&family=Pixelify+Sans:wght@500&display=swap">
+<style>
+:root { color-scheme: dark; --deep: #0a2228; --ink: #e9f1ee; --soft: #a3bcbb; --line: #24454b; --berry: #ff7d77; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--deep); color: var(--ink); font: 17px/1.45 Alegreya, Georgia, serif; display: grid; grid-template-rows: minmax(0, 1fr) 236px; }
+#stage { position: relative; overflow: hidden; }
+canvas { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 100%; image-rendering: pixelated; }
+canvas.hot { cursor: pointer; }
+#tip { position: absolute; pointer-events: none; background: var(--deep); padding: 4px 10px 5px; font-size: 16px; max-width: 280px; transform: translate(-50%, -100%); }
+#below { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; width: 100%; max-width: 1240px; margin: 0 auto; padding: 18px 24px 20px; }
+h1 { font: 500 38px/1 'Pixelify Sans', 'Courier New', monospace; margin: 0; }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+#time { font: 500 30px/1 'Pixelify Sans', 'Courier New', monospace; }
+#where { margin: 6px 0 12px; color: var(--soft); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+button { font: inherit; color: var(--ink); background: #143840; border: 0; min-height: 44px; padding: 0 15px; cursor: pointer; }
+button:hover { background: #1d4a53; }
+button[aria-pressed=true] { background: var(--ink); color: var(--deep); }
+button:focus-visible, #diary:focus-visible { outline: 2px solid var(--berry); outline-offset: 2px; }
+#next.ready { background: var(--berry); color: #2a0b0c; }
+#diary { overflow-y: auto; margin: 0; padding: 0 12px 0 0; list-style: none; scrollbar-color: var(--line) transparent; }
+#diary li { display: grid; grid-template-columns: 58px minmax(0, 1fr); padding: 5px 0; color: var(--soft); }
+#diary li:last-child { color: var(--ink); }
+#diary time { font-variant-numeric: tabular-nums lining-nums; }
+@media (max-width: 820px) {
+  body { height: auto; grid-template-rows: 56vh auto; }
+  #below { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px; }
+  #diary { height: 300px; }
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" role="img" aria-label="A small village by a river on a winter night. The diary below describes what happens."></canvas>
+  <div id="tip" hidden></div>
+</div>
+<div id="below">
+  <div>
+    <div class="head"><h1>Lamplight</h1><span id="time">16:00</span></div>
+    <p id="where">Click a window, a roof or the clock. Drag to make wind.</p>
+    <div class="row">
+      <button id="play" aria-pressed="false">Pause</button>
+      <button id="speed">Speed 1×</button>
+      <button id="snow">Snow: as it comes</button>
+      <button id="sound" aria-pressed="false">Sound</button>
+      <button id="skip">Skip an hour</button>
+      <button id="next">Another night</button>
+    </div>
+  </div>
+  <ol id="diary" tabindex="0" aria-label="Diary of the night"></ol>
+</div>
+<script src="village.js"></script>
+<script src="paint.js"></script>
+<script src="sound.js"></script>
+<script>
+{
+  const { createVillage, clock, W, H, GY, DT } = Village, $ = id => document.getElementById(id);
+  const view = $('view'), tip = $('tip'), painter = createPainter(view), sound = createSound();
+  const SPEEDS = [1, 3, 10], SNOWS = [['as it comes', 1], ['heavy', 2.5], ['none', 0]];
+  let S, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 0, snow = 0, written = 0, owed = 0, last = 0, mouse = null, shown = '';
+
+  const today = () => { const d = new Date(); return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2020, 0, 1)) / 864e5); };
+  const fromHash = () => { const m = /^#night-(\d{1,7})$/.exec(location.hash); return m ? +m[1] : today(); };
+
+  function begin(n) {
+    S = createVillage(n); S.snowfall = SNOWS[snow][1]; painter.setVillage(S);
+    written = 0; owed = 0; $('diary').textContent = ''; $('next').classList.remove('ready');
+    window.village = S;       // for anyone curious in the console
+  }
+  function write() {
+    const d = $('diary'), stay = d.scrollHeight - d.scrollTop - d.clientHeight > 40;
+    if (written === S.diary.length) return;
+    for (; written < S.diary.length; written++) {
+      const e = S.diary[written], li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span');
+      t.textContent = e.time; s.textContent = e.text; li.append(t, s); d.append(li);
+    }
+    if (!stay) d.scrollTop = d.scrollHeight;
+  }
+  function run(ticks) { while (ticks-- > 0) S.tick(); }
+
+  // canvas is drawn like object-fit: cover, pinned to the bottom
+  function toWorld(e) {
+    const r = view.getBoundingClientRect(), k = Math.max(r.width / W, r.height / H);
+    return { x: (e.clientX - r.left - (r.width - W * k) / 2) / k, y: (e.clientY - r.top - (r.height - H * k)) / k, sx: e.clientX - r.left, sy: e.clientY - r.top };
+  }
+  function under(p) {
+    const who = S.people.filter(q => !q.inside && Math.abs(q.x - p.x) < 6 && p.y < GY + 5 && p.y > GY - 16 - S.ground[Math.min(W - 1, Math.max(0, Math.round(q.x)))] - (q.ladder || 0)).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
+    if (who) return { who };
+    for (const h of S.houses) for (const w of h.windows) if (p.x >= w.x - 2 && p.x < w.x + w.w + 2 && p.y >= w.y - 2 && p.y < w.y + w.h + 2) return { h, w };
+    const c = S.chapel.clock; if (Math.hypot(p.x - c.x, p.y - c.y) < 8) return { clock: true };
+    const x = Math.round(p.x);
+    if (p.y < GY - 6) for (let y = Math.round(p.y) - 5; y < p.y + 6; y++) for (let i = -2; i <= 2; i++) if (x + i >= 0 && x + i < W && y > 0 && S.snow[y * W + x + i]) return { snow: true, x, y };
+    return null;
+  }
+  function describe(u) {
+    if (!u) return '';
+    if (u.who) return u.who.human ? `${u.who.name}, ${u.who.role}: ${u.who.doing}` : `${u.who.name[0].toUpperCase() + u.who.name.slice(1)}: ${u.who.doing}`;
+    if (u.w) { const inn = S.people.filter(p => p.inside === u.h).map(p => p.human && !p.awake ? p.name + ' (asleep)' : p.name); return `${u.h.name[0].toUpperCase() + u.h.name.slice(1)}. ${inn.length ? 'Inside: ' + inn.join(', ') : 'Nobody in'}`; }
+    return u.clock ? 'Ring the bell' : '';
+  }
+  view.addEventListener('pointermove', e => {
+    const p = toWorld(e);
+    if (e.buttons && mouse) S.gust = Math.max(-90, Math.min(90, S.gust + (p.x - mouse.x) * 1.1));
+    mouse = p;
+  });
+  view.addEventListener('pointerleave', () => { mouse = null; });
+  let down = null;
+  view.addEventListener('pointerdown', e => { down = mouse = toWorld(e); });
+  view.addEventListener('pointerup', e => {
+    const p = toWorld(e); if (!down || Math.hypot(p.x - down.x, p.y - down.y) > 4) return;
+    const u = under(p); if (!u) return;
+    if (u.w) S.flip(u.h, u.w); else if (u.clock) S.events.push('bell'); else if (u.snow) S.knock(u.x, u.y, 9);
+  });
+
+  function setPlay(v) { playing = v; $('play').textContent = v ? 'Pause' : 'Play'; }
+  $('play').removeAttribute('aria-pressed');
+  $('play').onclick = () => setPlay(!playing);
+  $('speed').onclick = () => { speed = (speed + 1) % SPEEDS.length; $('speed').textContent = `Speed ${SPEEDS[speed]}×`; };
+  $('snow').onclick = () => { snow = (snow + 1) % SNOWS.length; S.snowfall = SNOWS[snow][1]; $('snow').textContent = 'Snow: ' + SNOWS[snow][0]; };
+  $('sound').onclick = () => $('sound').setAttribute('aria-pressed', sound.toggle());
+  $('skip').onclick = () => { run(60 / (4 / 3) / DT); S.events.length = 0; };
+  $('next').onclick = () => { const n = 1 + Math.floor(Math.random() * 9999); history.replaceState(null, '', '#night-' + n); begin(n); setPlay(true); };
+  addEventListener('hashchange', () => begin(fromHash()));
+
+  function loop(ms) {
+    const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms;
+    if (playing) { owed += dt * SPEEDS[speed] / DT; const n = Math.floor(owed); owed -= n; run(n); }
+    for (const e of S.events) sound.event(e, S); S.events.length = 0;
+    sound.update(S, playing);
+    painter.frame(playing ? ms / 1000 : 0);
+    write();
+    $('time').textContent = clock(S.t);
+    if (S.done) $('next').classList.add('ready');
+    const u = mouse && under(mouse), text = describe(u);
+    view.classList.toggle('hot', !!u && !u.who);
+    if (text !== shown) { tip.textContent = shown = text; tip.hidden = !text; }
+    if (text) { tip.style.left = Math.max(145, Math.min(view.clientWidth - 145, mouse.sx)) + 'px'; tip.style.top = Math.max(60, mouse.sy - 14) + 'px'; }
+    requestAnimationFrame(loop);
+  }
+  begin(fromHash()); setPlay(playing); requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

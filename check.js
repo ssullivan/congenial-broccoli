@@ -29,5 +29,20 @@ assert.deepEqual(play(5).diary, play(5).diary, 'same night, same diary');
   const h = s.houses[1]; s.flip(h, h.windows.find(w => w.floor === 'up')); for (let i = 0; i < 90; i++) s.tick();
   assert(/woke/.test(s.diary.map(d => d.text).join()));
 }
+{ // the two special nights, every year for a while
+  const dayOf = (y, d) => Math.round((Date.UTC(y, 11, d) - Date.UTC(2020, 0, 1)) / 864e5), text = s => s.diary.map(d => d.text).join('\n');
+  for (let y = 2020; y < 2040; y++) {
+    const a = play(dayOf(y, 24)), sang = /(.*) sang round the tree/.exec(text(a));
+    assert(sang && a.people.filter(p => p.human).every(p => sang[1].includes(p.name)), y + ': somebody missed the carols\n' + text(a));
+    const b = play(dayOf(y, 31)); assert(/came in with \d+ fireworks.* watched/.test(text(b)) && !/crossed the sky/.test(text(b)), y + ': no new year\n' + text(b));
+    for (const s of [a, b]) for (const p of s.people) if (p.human && p.role !== 'baker') assert(p.inside, `${y}: ${p.name} never got home: ${p.doing}`);
+  }
+}
+{ // wind puts lamps out; an awake lamplighter relights them, a sleeping one does not
+  const blow = at => { const s = createVillage(3); while (s.t < at) s.tick(); for (let i = 0; i < 90; i++) { s.gust = 90; s.tick(); } return s; };
+  const early = blow(165); assert(early.lamps.some(l => !l.lit)); while (early.t < 200) early.tick(); while (early.t < 290) early.tick();
+  assert(early.lamps.every(l => l.lit), 'lamps should be relit in the evening');
+  const late = blow(600); while (late.t < 700) late.tick(); assert(late.lamps.some(l => !l.lit), 'nobody was up to relight them');
+}
 console.log(`${N} nights ok in ${Date.now() - ms} ms. ${snowmen} snowmen finished, sleigh seen on ${sky}. Street snow ${Math.min(...depths).toFixed(1)} to ${Math.max(...depths).toFixed(1)} deep.`);
 if (process.argv[3]) for (const d of play(+process.argv[3]).diary) console.log(d.time, d.text);

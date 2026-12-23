@@ -21,6 +21,8 @@ function hour(t) {
   return [1, 2, 3].map(n => mix3(a[n], b[n], k));
 }
 
+const FIRE = [[1, .42, .40], [1, .84, .45], [.45, .92, .80], [.95, .95, 1], [.92, .50, .85]];
+
 window.createPainter = function (canvas) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d'), img = ctx.createImageData(W, H), out = img.data;
@@ -67,6 +69,7 @@ window.createPainter = function (canvas) {
       if (p.sit) { box(x - 1, y - 3, 2, 4, c); box(x + (d > 0 ? 0 : -2), y - 5, 2, 2, c); lit(x + (d > 0 ? 0 : -1), y - 6, c); lit(x - 2 * d, y, p.fox ? 0xf0e8e0 : c); return; }
       box(x - 2, y - 2, p.fox ? 6 : 5, 2, c); lit(x - 2 + leg, y, c); lit(x + 2 - leg, y, c);
       box(d > 0 ? x + 3 : x - 4, y - 4, 2, 2, c); lit(d > 0 ? x + 3 : x - 3, y - 5, c);
+      if (p.mouth) box(d > 0 ? x + 5 : x - 6, y - 3, 2, 2, 0xd8324a);
       if (p.fox) { box(d > 0 ? x - 5 : x + 4, y - 2, 3, 1, c); lit(d > 0 ? x - 6 : x + 7, y - 2, 0xf4ece4); } else { lit(x - 3 * d, y - 3, c); lit(x - 3 * d, y - 4, c); }
       return;
     }
@@ -104,9 +107,10 @@ window.createPainter = function (canvas) {
       const oven = h.oven && w.floor === 'down', f = fl(w.x, oven ? 3 : .5);
       lamp(w.x + w.w / 2, w.y + w.h, oven ? 34 : 24, .62 * f, (oven ? .30 : .42) * f, .18 * f);
     }
+    if (S.flash) { const f = S.flash, c = FIRE[f.c], a = f.a * f.a * .55; lamp(f.x, f.y + 30, 150, c[0] * a, c[1] * a, c[2] * a); }
     if (S.fir.lit) lamp(S.fir.x, S.fir.y + 34, 46, .46, .36, .30);
     if (dark > 0) for (const w of S.chapel.windows) lamp(w.x + 2, w.y + 8, 16, .22 * dark, .14 * dark, .2 * dark);
-    for (const p of S.people) if (lantern(p)) lamp(p.x - 2 * p.dir, GY - 6, 20, .6, .4, .18);
+    for (const p of S.people) if (lantern(p)) { const k = p.together ? .3 : 1; lamp(p.x - 2 * p.dir, GY - 6, 20, .6 * k, .4 * k, .18 * k); }
 
     // ---- sky and hills
     const lowC = mix3(low, overcast, cloud * .75), topC = mix3(top, overcast, cloud * .75);
@@ -130,7 +134,17 @@ window.createPainter = function (canvas) {
         if (on) dot(mx + x, my + y, crater ? .82 : .98, crater ? .84 : .96, crater ? .82 : .88, ma);
       } else dot(mx + x, my + y, .8, .9, .92, (1 - d / 26) ** 2 * .28 * ma * full);
     }
+    if (S.aurora > 0) for (let x = 0; x < W; x++) {     // curtains: a bright hem and a long fade upward
+      const fold = Math.sin(x * .021 + now * .10) * 13 + Math.sin(x * .053 - now * .17) * 6, hem = 82 + fold, tall = 42 + 16 * Math.sin(x * .037 + now * .13);
+      const ray = (.62 + .38 * Math.sin(x * .33 + Math.sin(x * .05 + now * .3) * 4)) * (.55 + .45 * Math.sin(x * .017 - now * .08 + 1));
+      for (let y = Math.max(0, Math.floor(hem - tall)); y < hem + 4 && y < FAR[x]; y++) {
+        const u = (hem - y) / tall, k = (u < 0 ? 1 + u * tall / 4 : Math.pow(1 - u, 1.6)) * ray * S.aurora, i = (y * W + x) * 3;
+        if (k > 0) { C[i] += k * mix(.06, .40, clamp(u * 1.3, 0, 1)); C[i + 1] += k * mix(.62, .16, clamp(u * 1.2, 0, 1)); C[i + 2] += k * mix(.36, .42, u < 0 ? 0 : u); }
+      }
+    }
     if (S.meteor) { const m = S.meteor; for (let k = 0; k < 14; k++) { const x = m.x - m.vx * k * .012, y = m.y - m.vy * k * .012; if (y < 90) dot(x, y, 1, 1, .95, (1 - k / 14) * clamp(m.life * 3, 0, 1)); } }
+    for (const r of S.rockets) for (let k = 0; k < 6; k++) dot(r.x - r.vx * k * .02, r.y - r.vy * k * .02, 1, .8, .5, 1 - k / 6);
+    for (const s of S.sparks) { const c = FIRE[s.c], a = clamp(s.life * 1.4, 0, 1); dot(s.x, s.y, c[0], c[1], c[2], a); for (let k = 1; k < 5; k++) dot(s.x - s.vx * k * .04, s.y - s.vy * k * .04, c[0], c[1], c[2], a * (.6 - k * .12)); }
     if (S.sled) {
       const a = clamp(1.3 - cloud, .15, .95), q = [.02, .05, .07], sx = S.sled.x, sy = S.sled.y;
       const near = Math.hypot(sx - mx, sy - my) < 40, c = near ? q : [.55, .68, .72];
@@ -192,6 +206,13 @@ window.createPainter = function (canvas) {
       if (k > 0) ball(y0 - 3, clamp(k / .5, .3, 1) * 4.3); if (k > .5) ball(y0 - 9, clamp((k - .5) / .3, .3, 1) * 3); if (k > .8) ball(y0 - 13, clamp((k - .8) / .2, .4, 1) * 2.2);
       if (sm.done) { box(sm.x - 3, y0 - 16, 7, 1, 0x2a2630); box(sm.x - 2, y0 - 20, 5, 4, 0x2a2630); box(sm.x - 2, y0 - 17, 5, 1, 0xc23b3b); lit(sm.x - 1, y0 - 14, 0x111111); lit(sm.x + 1, y0 - 14, 0x111111); lit(sm.x + 1, y0 - 13, 0xf08030); lit(sm.x + 2, y0 - 13, 0xf08030); lit(sm.x, y0 - 9, 0x222222); lit(sm.x, y0 - 7, 0x222222); for (let j = 0; j < 4; j++) { lit(sm.x - 4 - j, y0 - 9 - j, 0x5a4030); lit(sm.x + 4 + j, y0 - 9 - (j >> 1), 0x5a4030); } } }
     for (const p of S.people) if (!p.inside) person(p, now);
+    { const m = S.mitten;
+      if (m && m.state === 'lost' && S.ground[m.x] <= m.depth + 1) box(m.x, GY - S.ground[m.x] - 1, 2, 2, 0xd8324a);
+      if (m && m.state === 'hung') { box(m.x + 1, GY - 17, 2, 3, 0xd8324a); lit(m.x + 3, GY - 16, 0xd8324a); } }
+    if (S.singing) S.people.forEach((p, n) => {          // notes drift up from whoever is singing
+      if (!p.together) return; const u = (now * .35 + n * .37) % 1, x = p.x + Math.sin(u * 6 + n) * 2, y = GY - 15 - u * 20, a = (1 - u) * .9;
+      dot(x, y, 1, .93, .7, a); dot(x + 1, y, 1, .93, .7, a); dot(x + 1, y - 1, 1, .93, .7, a); dot(x + 1, y - 2, 1, .93, .7, a); dot(x + 2, y - 2, 1, .93, .7, a);
+    });
     for (const b of S.balls) { lit(b.x, b.y, 0xffffff); lit(b.x + 1, b.y, 0xffffff); }
 
     // the street and the bank

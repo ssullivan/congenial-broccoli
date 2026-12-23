@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Lamplight</title>
-<meta name="claude:search" content="A pixel-art winter village that lives through one night, from dusk to morning. Snow piles up on roofs, villagers light lamps, build a snowman, bake bread and sleep, and a diary records what happened. The viewer watches, clicks windows to switch lights, knocks snow off roofs and changes the weather. An ambient simulation, like a digital snow globe.">
+<meta name="claude:search" content="A pixel-art winter village that lives through one night, from dusk to morning. Snow piles up on roofs, villagers light lamps, build a snowman, bake bread and sleep, and a diary records what happened. Christmas Eve has carols and New Year's Eve has fireworks. The viewer watches, clicks windows to switch lights, knocks snow off roofs and changes the weather. An ambient simulation, like a digital snow globe.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'><rect width='8' height='8' fill='%230c2a31'/><rect x='2' y='2' width='4' height='4' fill='%23ffd98a'/><path d='M4 2v4M2 4h4' stroke='%230c2a31' stroke-width='.6'/></svg>">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;1,400&family=Pixelify+Sans:wght@500&display=swap">
@@ -46,7 +46,7 @@ button:focus-visible, #diary:focus-visible { outline: 2px solid var(--berry); ou
 <div id="below">
   <div>
     <div class="head"><h1>Lamplight</h1><span id="time">16:00</span></div>
-    <p id="where">Click a window, a roof or the clock. Drag to make wind.</p>
+    <p id="where"><span id="date"></span>. Click things. Drag to make wind.</p>
     <div class="row">
       <button id="play" aria-pressed="false">Pause</button>
       <button id="speed">Speed 1×</button>
@@ -73,6 +73,7 @@ button:focus-visible, #diary:focus-visible { outline: 2px solid var(--berry); ou
 
   function begin(n) {
     S = createVillage(n); S.snowfall = SNOWS[snow][1]; painter.setVillage(S);
+    $('date').textContent = S.date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
     written = 0; owed = 0; $('diary').textContent = ''; $('next').classList.remove('ready');
     window.village = S;       // for anyone curious in the console
   }
@@ -128,7 +129,12 @@ button:focus-visible, #diary:focus-visible { outline: 2px solid var(--berry); ou
   $('snow').onclick = () => { snow = (snow + 1) % SNOWS.length; S.snowfall = SNOWS[snow][1]; $('snow').textContent = 'Snow: ' + SNOWS[snow][0]; };
   $('sound').onclick = () => $('sound').setAttribute('aria-pressed', sound.toggle());
   $('skip').onclick = () => { run(60 / (4 / 3) / DT); S.events.length = 0; };
-  $('next').onclick = () => { const n = 1 + Math.floor(Math.random() * 9999); history.replaceState(null, '', '#night-' + n); begin(n); setPlay(true); };
+  // some night in December or January; Christmas Eve and New Year's Eve come round more often than they should
+  const someNight = () => {
+    const day = Math.random() < .3 ? (Math.random() < .5 ? 24 : 31) : 1 + Math.floor(Math.random() * 62), year = 2020 + Math.floor(Math.random() * 27);
+    return Math.round((Date.UTC(year, 11, day) - Date.UTC(2020, 0, 1)) / 864e5);
+  };
+  $('next').onclick = () => { const n = someNight(); history.replaceState(null, '', '#night-' + n); begin(n); setPlay(true); };
   addEventListener('hashchange', () => begin(fromHash()));
 
   function loop(ms) {

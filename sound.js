@@ -25,14 +25,20 @@ window.createSound = function () {
     o.connect(g).connect(master); o.start(at); o.stop(at + dur + .05);
   }
   const pluck = (n, at, v) => { tone(freq(n), at, 2.6, v); tone(freq(n) * 3.01, at, .7, v * .18); };
-  function thud(vol, hz) { tone(hz, ac.currentTime, .28, vol); }
+  // A soft knock that drops in pitch: it starts high enough for laptop speakers to carry it.
+  function thud(vol, hz) {
+    const at = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle';
+    o.frequency.setValueAtTime(hz * 5, at); o.frequency.exponentialRampToValueAtTime(hz * 1.6, at + .16);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .008); g.gain.exponentialRampToValueAtTime(.0001, at + .34);
+    o.connect(g).connect(master); o.start(at); o.stop(at + .4);
+  }
   return {
     get on() { return on; },
-    toggle() { if (!ac) start(); on = !on; ac.resume(); master.gain.setTargetAtTime(on ? .8 : 0, ac.currentTime, .3); next = Math.max(next, ac.currentTime + .4); return on; },
+    toggle() { if (!ac) start(); on = !on; ac.resume(); master.gain.setTargetAtTime(on ? 2.8 : 0, ac.currentTime, .3); next = Math.max(next, ac.currentTime + .4); return on; },
     // one call per frame
     update(S, playing) {
       if (!on || !ac) return;
-      windGain.gain.setTargetAtTime(playing ? .03 + S.falling * .10 + Math.min(.25, Math.abs(S.gust) * .006) : 0, ac.currentTime, .4);
+      windGain.gain.setTargetAtTime(playing ? .016 + S.falling * .016 + Math.min(.07, Math.abs(S.gust) * .0012) : 0, ac.currentTime, .4);
       if (!playing) return;
       while (next < ac.currentTime + .15) {              // the tune follows the village: more windows lit, more notes
         const lit = S.houses.reduce((n, h) => n + h.windows.filter(w => w.lit).length, 0);

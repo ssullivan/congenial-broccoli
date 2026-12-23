@@ -4,7 +4,7 @@ A small village that lives through one winter night, 16:00 to 08:00, in about tw
 Open `index.html` in a browser. There is nothing to install or build.
 
 - Snow is simulated flake by flake. It piles up on roofs, slides off, and gets trodden down in the street.
-- Eight people, a cat and a fox go about their own evening. The diary only records things that happened
+- Seven people, a cat and a fox go about their own evening. The diary only records things that happened
   in the simulation, so if it says 17 snowballs hit, 17 did.
 - Click a window to flip its light (it can wake people), a roof or tree to knock its snow off, the clock
   to ring the bell. Drag to make wind. Point at anyone to see what they are doing.

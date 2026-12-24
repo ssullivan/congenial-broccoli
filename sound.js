@@ -32,9 +32,11 @@ window.createSound = function () {
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .008); g.gain.exponentialRampToValueAtTime(.0001, at + .34);
     o.connect(g).connect(master); o.start(at); o.stop(at + .4);
   }
+  document.addEventListener('visibilitychange', () => { if (on && !document.hidden) ac.resume(); });      // it may also stop the sound while the page is away
   return {
     get on() { return on; },
-    toggle() { if (!ac) start(); on = !on; ac.resume(); master.gain.setTargetAtTime(on ? 2.8 : 0, ac.currentTime, .3); next = Math.max(next, ac.currentTime + .4); return on; },
+    // An iPhone on silent mutes a page unless the page says it is playing something.
+    toggle() { on = !on; if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto'; if (!ac) start(); ac.resume(); master.gain.setTargetAtTime(on ? 2.8 : 0, ac.currentTime, .3); next = Math.max(next, ac.currentTime + .4); return on; },
     // one call per frame
     update(S, playing) {
       if (!on || !ac) return;
